@@ -1,0 +1,4 @@
+/config.toml
+/state/
+/out/
+__pycache__/

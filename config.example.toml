@@ -1,0 +1,18 @@
+# Copy to config.toml. Calendar URLs are secrets: anyone holding one can read the calendar.
+
+# Where to forecast the weather for.
+latitude = 42.33
+longitude = -83.05
+units = "fahrenheit"  # or "celsius"
+
+# Private .ics links. In Google Calendar: Settings > your calendar > "Secret address in iCal format".
+calendars = [
+  # "https://calendar.google.com/calendar/ical/.../basic.ics",
+]
+
+# A top-level folder on the reMarkable. The planner is a document named for the year, e.g. /Planner/2026.
+folder = "/Planner"
+
+# 954 fits the Paper Pro Move. Use 1272 for the 3:4 tablets (reMarkable 1, 2 and Paper Pro).
+# Don't change it once you've written in the planner.
+page_width = 954

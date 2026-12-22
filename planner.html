@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  /* Every .page is exactly one PDF page, and planner.py checks the total.
+     Every printed box has a fixed place and size: content changes inside it
+     and nothing outside it moves, so handwriting stays where it belongs. */
+  @page { size: __WIDTH__px 1696px; margin: 0; }
+  :root { --ink: #000; --faint: #888; --accent: #c00; }
+  * { box-sizing: border-box; margin: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  body { color: var(--ink); font: 24px/1.25 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  a { color: inherit; text-decoration: none; }
+  .page { width: __WIDTH__px; height: 1696px; overflow: hidden; padding: 36px; display: flex; flex-direction: column; gap: 18px; }
+  .page + .page { break-before: page; }
+  .page > * { flex: none; }
+
+  /* The left is kept clear for the tablet's own menu button. */
+  nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; font-size: 22px; }
+  nav > div { display: flex; gap: 14px; }
+  nav > :last-child { justify-self: end; }
+  nav a { padding: 6px 14px; border: 2px solid var(--ink); border-radius: 8px; }
+  nav span { min-width: 60px; }
+  h1, .title { font-size: 52px; font-weight: 700; letter-spacing: -1px; line-height: 1; }
+  .page > .dots, .cols .dots { flex: 1; min-height: 0; background: radial-gradient(circle, var(--ink) 1.5px, transparent 2px) 0 0 / 40px 40px; }
+
+  /* Index */
+  .year { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px 28px; }
+  .mini > a { display: block; font-weight: 700; font-size: 26px; margin-bottom: 4px; }
+  .mini div { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 17px; line-height: 34px; }
+  .mini .now { background: var(--ink); color: #fff; border-radius: 17px; }
+  .lists { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; align-content: start; }
+  .lists h2 { grid-column: 1 / -1; font-size: 28px; margin: 6px 0; }
+  .lists a { display: flex; height: 38px; align-items: end; border-bottom: 2px solid var(--faint); }
+
+  /* Month grid */
+  .page > .grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: auto; grid-auto-rows: 1fr; border-left: 2px solid var(--ink); font-size: 17px; line-height: 1.2; }
+  .dow { font-weight: 700; text-align: center; padding: 6px 0; border: 2px solid var(--ink); border-left: 0; }
+  /* Contained: printing lets a cell with too many events grow past its row, despite overflow: hidden. */
+  .cell { min-height: 0; overflow: hidden; contain: size paint; padding: 6px; border-right: 2px solid var(--ink); border-bottom: 2px solid var(--ink); }
+  .num { display: inline-block; min-width: 34px; height: 34px; line-height: 34px; text-align: center; font-size: 22px; font-weight: 700; margin: -2px 0 4px -2px; }
+  .today .num { background: var(--ink); color: #fff; border-radius: 17px; }
+  .cw { float: right; display: flex; align-items: center; height: 30px; font-size: 15px; font-weight: 700; }
+  .cw img { width: 26px; height: 26px; }
+  .cw span { font-weight: 400; margin-left: 4px; }
+  .out { color: var(--faint); }
+  .ev { margin-bottom: 5px; overflow-wrap: anywhere; }
+  .ev.allday, .ev time { font-weight: 700; }
+
+  /* Day */
+  .rule { border-top: 3px solid var(--ink); padding-top: 14px; }
+  .sub { height: 34px; margin-top: 8px; font-size: 26px; line-height: 34px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wx { height: 110px; overflow: hidden; display: flex; align-items: center; gap: 20px; }
+  .wx > img { width: 120px; height: 120px; margin: -14px -8px -14px -18px; }
+  .hl { font-size: 38px; line-height: 46px; white-space: nowrap; }
+  .hourly { flex: 1; display: flex; justify-content: space-between; text-align: center; font-size: 16px; }
+  .hourly img { width: 36px; height: 36px; display: block; margin: 0 auto; }
+  .hourly b { display: block; font-size: 19px; }
+  .pop { color: var(--accent); }
+  .split { height: 207px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 28px; }
+  .split > div { min-width: 0; }
+  .split b { display: block; font-size: 22px; line-height: 30px; }
+  ul { height: 160px; overflow: hidden; padding: 0; }
+  li { list-style: none; display: flex; gap: 12px; font-size: 21px; line-height: 32px; white-space: nowrap; }
+  li time { min-width: 68px; font-weight: 700; }
+  li span { overflow: hidden; text-overflow: ellipsis; }
+  .page > .cols { flex: 1; min-height: 0; padding: 0; display: grid; grid-template-rows: 3fr 2fr; }
+  .cols > div { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; min-height: 0; }
+  .cols > div + div { border-top: 3px solid var(--ink); }
+  .cols b { font-size: 22px; }
+  .comic { height: 310px; }
+  .comic img { display: block; width: 100%; height: 100%; object-fit: contain; }
+</style>
+</head>
+<body>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById("data").textContent);
+const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const icon = name => `${D.icon_base}/${encodeURIComponent(name)}.svg`;
+// "9:00 AM" -> "9a", "12:30 PM" -> "12:30p"
+const short = t => t.replace(":00", "").replace(" AM", "a").replace(" PM", "p");
+// "5:30 PM" -> 17
+const hour = t => parseInt(t) % 12 + (t.endsWith("PM") ? 12 : 0);
+const link = (id, text) => id ? `<a href="#${id}">${text}</a>` : "<span></span>";
+const nav = (prev, up, next) => `<nav><span></span><div>${up}${link(`d${D.today}`, "Today")}</div>
+  <div>${link(prev, "&lsaquo; Back")}${link(next, "Next &rsaquo;")}</div></nav>`;
+const index = link("index", "Index");
+
+const cover = `<section class="page" id="index">${nav("", "", "")}
+  <h1>${D.year}</h1>
+  <div class="year">${D.months.map((m, i) => `<div class="mini">${link(`m${i + 1}`, m.name)}<div>
+    ${m.weeks.flat().map(d => !d.in_month ? "<span></span>"
+      : `<a href="#d${d.date}"${d.today ? ' class="now"' : ""}>${d.day}</a>`).join("")}
+  </div></div>`).join("")}</div>
+  <div class="lists"><h2>Collections</h2>
+    ${Array.from({length: D.collections}, (_, i) => `<a href="#c${i + 1}"><b>${i + 1}</b></a>`).join("")}
+    <h2>${link("a1", "Appendix")}</h2></div>
+</section>`;
+
+const weather = Object.fromEntries(D.days.filter(d => d.weather).map(d => [d.iso, d.weather]));
+const months = D.months.map((m, i) => `<section class="page" id="m${i + 1}">
+  ${nav(i ? `m${i}` : "", index, i < 11 ? `m${i + 2}` : "")}
+  <h1>${m.name} ${D.year}</h1>
+  <div class="grid">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(d => `<div class="dow">${d}</div>`).join("")}
+    ${m.weeks.flat().map(d => { const w = weather[d.date]; return `<div class="cell${d.in_month ? "" : " out"}${d.today ? " today" : ""}">
+      ${d.date.startsWith(D.year) ? `<a class="num" href="#d${d.date}">${d.day}</a>` : `<div class="num">${d.day}</div>`}
+      ${w ? `<div class="cw"><img src="${icon(w.icon)}" alt="">${w.hi}°<span>${w.lo}°</span></div>` : ""}
+      ${d.events.map(e => e.time
+        ? `<div class="ev"><time>${esc(short(e.time))}</time> ${esc(e.title)}</div>`
+        : `<div class="ev allday">${esc(e.title)}</div>`).join("")}
+    </div>`; }).join("")}</div>
+</section>`).join("");
+
+const blank = (n, id, name) => Array.from({length: n}, (_, i) => `<section class="page" id="${id}${i + 1}">
+  ${nav(i ? `${id}${i}` : "", index, i < n - 1 ? `${id}${i + 2}` : "")}
+  <div class="title">${name} ${i + 1}</div>
+  <div class="dots"></div>
+</section>`).join("");
+
+const days = D.days.map((d, i) => {
+  const w = d.weather, timed = d.events.filter(e => e.time);
+  const col = (name, from, to) => `<div><b>${name}</b><ul>${timed.filter(e => hour(e.time) >= from && hour(e.time) < to)
+    .map(e => `<li><time>${esc(short(e.time))}</time><span>${esc(e.title)}</span></li>`).join("")}</ul></div>`;
+  return `<section class="page" id="d${d.iso}">
+  ${nav(i ? `d${D.days[i - 1].iso}` : "", link(`m${d.month}`, D.months[d.month - 1].name), i < D.days.length - 1 ? `d${D.days[i + 1].iso}` : "")}
+  <header><div class="title">${esc(d.date)}</div>
+    <div class="sub">${d.events.filter(e => !e.time).map(e => esc(e.title)).join(" &middot; ")}</div></header>
+  <div class="wx">${w ? `<img src="${icon(w.icon)}" alt=""><div class="hl"><div>H: ${w.hi}°</div><div>L: ${w.lo}°</div></div>
+    <div class="hourly">${w.hourly.map(h => `<div>${esc(h.hour)}<img src="${icon(h.icon)}" alt=""><b>${h.temp}°</b>
+      ${h.pop >= 20 ? `<span class="pop">${h.pop}%</span>` : "&nbsp;"}</div>`).join("")}</div>` : ""}</div>
+  <div class="split rule">${col("Morning", 0, 12)}${col("Afternoon", 12, 17)}${col("Evening", 17, 24)}</div>
+  <div class="cols rule">${["Todo", "Notes"].map(t => `<div><b>${t}</b><div class="dots"></div></div>`).join("")}</div>
+  <div class="comic rule">${d.comic ? `<img src="${d.comic.img}" alt="">` : ""}</div>
+</section>`;
+}).join("");
+
+document.body.insertAdjacentHTML("beforeend",
+  cover + months + blank(D.collections, "c", "Collection") + days + blank(D.appendix, "a", "Appendix"));
+// An events box that overflows loses rows from the end, and its last line counts them.
+for (const ul of document.querySelectorAll("ul")) {
+  for (let cut = 1; ul.scrollHeight > ul.clientHeight && ul.querySelectorAll("li:not(.more)").length > 1; cut++) {
+    ul.querySelector(".more")?.remove();
+    ul.lastElementChild.remove();
+    ul.insertAdjacentHTML("beforeend", `<li class="more"><time>+${cut} more</time></li>`);
+  }
+}
+</script>
+</body>
+</html>
